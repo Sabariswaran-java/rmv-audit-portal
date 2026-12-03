@@ -32,7 +32,30 @@ cd backend
 mvn spring-boot:run
 ```
 
-Defaults connect to `jdbc:postgresql://localhost:5432/ledgerline` with local development credentials. Override `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `PORT`, and `PORTAL_ALLOWED_ORIGIN` for other environments.
+Defaults connect to `jdbc:postgresql://localhost:5432/ledgerline` with local development credentials. Override `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `PORT`, and `PORTAL_ALLOWED_ORIGIN` for other environments. `PORTAL_ALLOWED_ORIGIN` accepts one or more comma-separated frontend origins; the local defaults allow both `http://localhost:3000` and `http://127.0.0.1:3000`. Set it to the exact production frontend origin(s) when deploying.
+
+To run against a Supabase development project, use the PostgreSQL connection details from its dashboard (Session Pooler works well for local development) and keep the database password in the terminal prompt rather than source control:
+
+```powershell
+$env:SUPABASE_DB_HOST = Read-Host "Supabase PostgreSQL host"
+$env:SUPABASE_DB_PORT = Read-Host "Supabase PostgreSQL port"
+$env:SUPABASE_DB_NAME = "postgres"
+$env:DATABASE_USERNAME = Read-Host "Supabase PostgreSQL username"
+$secureDbPassword = Read-Host "Supabase PostgreSQL password" -AsSecureString
+$env:DATABASE_PASSWORD = [Net.NetworkCredential]::new("", $secureDbPassword).Password
+$env:DATABASE_URL = "jdbc:postgresql://$($env:SUPABASE_DB_HOST):$($env:SUPABASE_DB_PORT)/$($env:SUPABASE_DB_NAME)?sslmode=require"
+$env:PORT = "8080"
+$env:PORTAL_ALLOWED_ORIGIN = "http://localhost:3000,http://127.0.0.1:3000"
+$keyBytes = New-Object byte[] 32
+$random = [Security.Cryptography.RandomNumberGenerator]::Create()
+$random.GetBytes($keyBytes)
+$random.Dispose()
+$env:INQUIRY_ENCRYPTION_KEY = [Convert]::ToBase64String($keyBytes)
+if (-not (Test-NetConnection -ComputerName $env:SUPABASE_DB_HOST -Port ([int]$env:SUPABASE_DB_PORT) -InformationLevel Quiet)) { throw "Supabase PostgreSQL is not reachable at the configured host and port." }
+mvn -f backend/pom.xml spring-boot:run
+```
+
+Use a dedicated development Supabase project: startup applies the portal schema and seed data. A successful response from the API endpoints below confirms that Spring Boot authenticated to PostgreSQL and can read the application tables.
 
 API endpoints:
 
@@ -63,7 +86,22 @@ npm install
 npm run dev
 ```
 
-Set `NEXT_PUBLIC_API_BASE_URL` when the API is hosted somewhere other than `http://localhost:8080`.
+Set `NEXT_PUBLIC_API_BASE_URL` to the reachable API origin before building the frontend for production; the default is `http://localhost:8080` for local development. The Spring Boot API must allow the frontend's exact origin through `PORTAL_ALLOWED_ORIGIN`.
+
+In another PowerShell terminal, start the frontend and verify the backend routes:
+
+```powershell
+$env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:8080"
+npm run dev -- --hostname 127.0.0.1
+```
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/api/v1/navigation/tree" | Measure-Object
+Invoke-RestMethod "http://localhost:8080/api/v1/services" | Measure-Object
+Invoke-RestMethod "http://localhost:8080/api/v1/resources/search?query=" | Measure-Object
+```
+
+For responsive checks, open `http://localhost:3000` in Edge, press `Ctrl+Shift+M`, and set the device toolbar dimensions to `390 × 844`, `768 × 1024`, `1024 × 768`, and `1440 × 900`. Check that the page has no horizontal scrollbar at each size.
 Statutory detail URLs use `/resources/[category]/[slug]` and resolve their content through the API.
 
 The footer reads optional public firm details from the Next.js server environment:

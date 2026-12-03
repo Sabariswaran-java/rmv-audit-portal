@@ -34,6 +34,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent
 } from "react";
 import { createPortal } from "react-dom";
+import { fetchApi, fetchApiResponse } from "@/app/apiClient";
 import RmvBrand from "@/app/RmvBrand";
 import SiteHeader from "@/app/SiteHeader";
 
@@ -110,7 +111,6 @@ type ContactDetails = {
   };
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 const DEFAULT_SOCIALS = {
   twitter: "https://x.com/",
   facebook: "https://www.facebook.com/",
@@ -193,18 +193,6 @@ function getServiceDetails(description: string): ServiceDetailsField[] {
 
 function getServiceSummary(description: string) {
   return getServiceDetails(description).find((field) => field.label === "Scope")?.value ?? description;
-}
-
-async function fetchApi<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: { Accept: "application/json" },
-    signal,
-    cache: "no-store"
-  });
-  if (!response.ok) {
-    throw new Error(`API request failed (${response.status})`);
-  }
-  return response.json() as Promise<T>;
 }
 
 const currency = new Intl.NumberFormat("en-IN", {
@@ -604,7 +592,7 @@ export default function Home() {
     const formData = new FormData(form);
     const payload = Object.fromEntries(formData.entries());
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/inquiries`, {
+      const response = await fetchApiResponse("/api/v1/inquiries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
@@ -631,7 +619,16 @@ export default function Home() {
     <main id="overview">
       <SiteHeader homePage />
       <div className="dashboard-atmosphere" aria-hidden="true" />
-      <div className="dashboard-watermark" aria-hidden="true">RMV AUDIT</div>
+      <div className="dashboard-watermark" aria-hidden="true">
+        <Image
+          alt=""
+          className="dashboard-watermark-image"
+          fill
+          loading="eager"
+          sizes="(max-width: 767px) 86vw, 940px"
+          src="/images/logo-header.png"
+        />
+      </div>
 
       <section className="hero section-shell">
         <motion.div className="hero-copy" {...heroEntrance(0.04)}>

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Calculator, ChevronDown } from "lucide-react";
 import SiteHeader from "@/app/SiteHeader";
+import { fetchApi } from "@/app/apiClient";
 
 type TaxRate = {
   code: string;
@@ -22,7 +23,6 @@ type NavigationNode = {
 
 type CalculatorKind = "gst" | "tds" | "tax" | "profit" | "net-worth" | "capital" | "hra" | "nsc" | "emi" | "installments" | "rera";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const INITIAL_VALUES: Record<CalculatorKind, Record<string, number>> = {
   gst: { amount: 100000, rate: 0 },
@@ -70,13 +70,7 @@ export default function CalculatorExperience({ slug }: { slug: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_BASE_URL}/api/v1/navigation/tree`, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-      cache: "no-store"
-    }).then(async (response) => {
-      if (!response.ok) throw new Error(`Navigation service returned ${response.status}.`);
-      const tree = await response.json() as NavigationNode[];
+    fetchApi<NavigationNode[]>("/api/v1/navigation/tree", controller.signal).then((tree) => {
       const nodes = tree.flatMap(function flatten(node): NavigationNode[] {
         return [node, ...node.children.flatMap(flatten)];
       });
@@ -110,13 +104,7 @@ export default function CalculatorExperience({ slug }: { slug: string }) {
     if (kind !== "gst" && kind !== "tds") return;
     const controller = new AbortController();
     const endpoint = kind === "gst" ? "/api/v1/rates/gst" : "/api/v1/rates/tds";
-    fetch(`${API_BASE_URL}${endpoint}`, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-      cache: "no-store"
-    }).then(async (response) => {
-      if (!response.ok) throw new Error(`Rate service returned ${response.status}.`);
-      const records = await response.json() as TaxRate[];
+    fetchApi<TaxRate[]>(endpoint, controller.signal).then((records) => {
       setRates(records);
       localStorage.setItem(`rmv-audits-rates:${kind}`, JSON.stringify(records));
       const initial = records.find((rate) => rate.rate === (kind === "gst" ? 18 : 0)) ?? records[0];

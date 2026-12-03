@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, FileSearch, ShieldCheck } from "lucide-react";
 import SiteHeader from "@/app/SiteHeader";
+import { fetchApiResponse } from "@/app/apiClient";
 
 type ResourceDetail = {
   code: string;
@@ -20,8 +21,6 @@ type ResourceDetail = {
   }>;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
-
 export const dynamic = "force-dynamic";
 
 export default async function ResourceDetailPage({
@@ -35,10 +34,7 @@ export default async function ResourceDetailPage({
   let error = "";
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/resources/detail?${search}`, {
-      headers: { Accept: "application/json" },
-      cache: "no-store"
-    });
+    const response = await fetchApiResponse(`/api/v1/resources/detail?${search}`);
     if (response.status === 404) {
       error = "This item is not available in the active statutory directory.";
     } else if (!response.ok) {

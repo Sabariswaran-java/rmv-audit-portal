@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, FileSearch, Search, ShieldCheck } from "lucide-react";
 import SiteHeader from "@/app/SiteHeader";
+import { fetchApi } from "@/app/apiClient";
 
 type NavigationNode = {
   id: number;
@@ -36,7 +37,6 @@ type ServiceOffering = {
   iconName: string;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
 const NAVIGATION_CACHE_KEY = "rmv-audits-navigation-tree";
 
 function flatten(nodes: NavigationNode[]): NavigationNode[] {
@@ -95,13 +95,7 @@ function getCached<T>(key: string): T | null {
 async function loadRecords<T>(path: string, signal: AbortSignal) {
   const key = `rmv-audits-cache:${path}`;
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { Accept: "application/json" },
-      signal,
-      cache: "no-store"
-    });
-    if (!response.ok) throw new Error(`Directory service returned ${response.status}.`);
-    const data = await response.json() as T;
+    const data = await fetchApi<T>(path, signal);
     localStorage.setItem(key, JSON.stringify(data));
     return { data, cached: false };
   } catch (cause) {

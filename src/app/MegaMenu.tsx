@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent
 } from "react";
+import { fetchApi } from "@/app/apiClient";
 
 type NavigationNode = {
   id: number;
@@ -32,7 +33,17 @@ type SearchEntry = {
   path: string;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+const DEFAULT_NAVIGATION: NavigationNode[] = [
+  { id: 1, category: "SERVICES", groupName: "", label: "Services", slug: "services", route: "#services", children: [] },
+  { id: 15, category: "CALCULATORS", groupName: "", label: "Calculators", slug: "calculators", route: "#calculators", children: [] },
+  { id: 31, category: "BULLETINS", groupName: "", label: "Bulletins", slug: "bulletins", route: "/resources/bulletins", children: [] },
+  { id: 48, category: "UTILITIES", groupName: "", label: "Utilities", slug: "utilities", route: "/resources/utilities", children: [] },
+  { id: 64, category: "LINKS", groupName: "", label: "Links", slug: "links", route: "/resources/links", children: [] },
+  { id: 69, category: "ACTS", groupName: "", label: "Acts", slug: "acts", route: "/resources/acts", children: [] },
+  { id: 103, category: "RULES", groupName: "", label: "Rules", slug: "rules", route: "/resources/rules", children: [] },
+  { id: 119, category: "FORMS", groupName: "", label: "Forms", slug: "forms", route: "/resources/forms", children: [] }
+];
+
 const NAVIGATION_CACHE_KEY = "rmv-audits-navigation-tree";
 
 function menuHref(node: Pick<NavigationNode, "category" | "slug" | "route">) {
@@ -83,17 +94,19 @@ function ScrollArea({ className, children }: { className: string; children: Reac
   );
 }
 
-export default function MegaMenu() {
+export default function MegaMenu({ mobileContactAction }: { mobileContactAction: ReactNode }) {
   const prefersReducedMotion = useReducedMotion();
-  const [tree, setTree] = useState<NavigationNode[]>([]);
+  const [tree, setTree] = useState<NavigationNode[]>(DEFAULT_NAVIGATION);
   const [activeCategory, setActiveCategory] = useState("");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [offlineNotice, setOfflineNotice] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const panelMotion = {
     initial: prefersReducedMotion ? false : { opacity: 0, y: -6 },
     animate: { opacity: 1, y: 0 },
@@ -106,16 +119,11 @@ export default function MegaMenu() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_BASE_URL}/api/v1/navigation/tree`, {
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-      cache: "no-store"
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Navigation service failed (${response.status})`);
-        return response.json() as Promise<NavigationNode[]>;
-      })
+    fetchApi<NavigationNode[]>("/api/v1/navigation/tree", controller.signal)
       .then((items) => {
+        if (!Array.isArray(items) || items.length === 0) {
+          throw new Error("Navigation service unavailable.");
+        }
         setTree(items);
         setError("");
         localStorage.setItem(NAVIGATION_CACHE_KEY, JSON.stringify(items));
@@ -126,7 +134,7 @@ export default function MegaMenu() {
         if (cached) {
           try {
             const items = JSON.parse(cached) as NavigationNode[];
-            if (Array.isArray(items)) {
+            if (Array.isArray(items) && items.length > 0) {
               setTree(items);
               setOfflineNotice("The live directory is unavailable; showing the last database-backed menu saved on this device.");
               return;
@@ -140,6 +148,10 @@ export default function MegaMenu() {
       .finally(() => setLoading(false));
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (mobileSearchOpen) searchInputRef.current?.focus();
+  }, [mobileSearchOpen]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -258,7 +270,7 @@ export default function MegaMenu() {
   }
 
   return (
-    <div className="mega-menu" onKeyDown={navigateMenuItems} ref={menuRef}>
+    <div className={mobileSearchOpen ? "mega-menu mobile-search-open" : "mega-menu"} onKeyDown={navigateMenuItems} ref={menuRef}>
       <div className="mega-menu-bar" aria-label="Regulatory navigation">
         <div className="mega-category-links">
           {tree.map((item) => {
@@ -331,6 +343,7 @@ export default function MegaMenu() {
               placeholder="Search..."
               type="search"
               value={search}
+              ref={searchInputRef}
             />
           </label>
           <AnimatePresence>
@@ -359,6 +372,23 @@ export default function MegaMenu() {
             )}
           </AnimatePresence>
         </div>
+      </div>
+      <div className="mobile-nav-utilities">
+        <button
+          aria-expanded={mobileSearchOpen}
+          className="mobile-search-toggle"
+          onClick={() => {
+            if (mobileSearchOpen) {
+              setSearch("");
+              setSearchOpen(false);
+            }
+            setMobileSearchOpen(!mobileSearchOpen);
+          }}
+          type="button"
+        >
+          <Search aria-hidden="true" size={17} /> Search
+        </button>
+        {mobileContactAction}
       </div>
     </div>
   );
